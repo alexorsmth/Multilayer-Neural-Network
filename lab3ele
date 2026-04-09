@@ -1,0 +1,159 @@
+import numpy as np
+import matplotlib.pyplot as plt
+#xor
+X = np.array([
+    [-1, -1],
+    [-1,  1],
+    [ 1, -1],
+    [ 1,  1]
+], dtype=float)
+
+T = np.array([-1, 1, 1, -1], dtype=float)
+#activate function
+def tanh(x):
+    return np.tanh(x)
+
+def tanh_derivative_from_output(y): #if its close to -1 or 1 that means its calculating how much it'll change the output.  EX. if y = 0 derative is 1 so its very sesitive. if its 0.19 less, 0.02 barely 
+    return 1 - y**2
+
+#fp for sample and uses current input samplem the current weights w1 and b1 and current biases b1 b2 
+def forward_one_sample(x, W1, b1, W2, b2): 
+    net_h = x @ W1 + b1
+    y_h = tanh(net_h) 
+
+    net_o = y_h @ W2 + b2
+    z_o = tanh(net_o)
+
+    return net_h, y_h, net_o, z_o #net h is hidden raw input, y_h is hidden output, net 0 is output raw input, and z_o is final outpuit, required for BP
+
+#some random weights 
+np.random.seed(42)
+W1 = np.random.uniform(-0.1, 0.1, (2, 2))
+b1 = np.random.uniform(-0.1, 0.1, 2)
+W2 = np.random.uniform(-0.1, 0.1, 2)
+b2 = np.random.uniform(-0.1, 0.1)
+#params
+eta = 0.1
+theta = 0.001
+max_epochs = 100000
+loss_history = []
+
+# Backproposition training done in the for loop 
+
+
+#essentially this for loop aims to start an epoch, reset all points to zero for batch 
+#for each XOR point run it through a network and compare the prediciton we made to the correct  answer (t). WE comput the error and from there we store the suggested weight change
+#after 4 points we applythe changes and measure how wrong the whole epoch was 
+#stop when its small enough 
+
+for epoch in range(max_epochs):
+
+    #turn training back to zero as to prepare for new weights 
+    dW1 = np.zeros_like(W1) #store total change want to see for input (hidden weights)
+    db1 = np.zeros_like(b1) #store total change for hidden biases 
+    dW2 = np.zeros_like(W2) #stores total chagne for hidden (Output weights)
+    db2 = 0.0                           # store total change for output bias 
+    total_error = 0.0               #store hwo wrong we were for all samples of epoch  
+
+    #iterate through each sample 
+    for i in range(len(X)):
+        x = X[i] #x is input and t is our desired answer 
+        t = T[i]
+
+        #calling the forward pass, it makes an output which is compared with true value with a loss function to calculate the errror 
+        net_h, y_h, net_o, z_o = forward_one_sample(x, W1, b1, W2, b2) #z_o us what they think answer is 
+
+        # calculate error
+        #ex: if our target is 1 and output is 0.9 error is small, if target is 1 and output is -0.7 error is bigger 
+        sample_error = 0.5 * (t - z_o)**2 #   T - z_o is comparing correct and predicted answer and squaring these things makes the error itself positive and frowns on bigger mistake smore
+        total_error += sample_error 
+
+        #bp takes how much it needs to change output and how much and  multiplies it with how responsive  [figuring out what makde the mistake]
+        delta_o = (t - z_o) * tanh_derivative_from_output(z_o)
+        #essentially explaining how wrong the hidden layer new position was, calculating the error contributed by their current placement  [figuring out what makde the mistake]
+        delta_h = tanh_derivative_from_output(y_h) * (W2 * delta_o)
+
+        #update for hidden (output weights)
+        dW2 += eta * delta_o * y_h #how wrong output was and how active the hidden neuron itself was 
+        db2 += eta * delta_o
+        #update for input (hidden weights)
+        dW1 += eta * np.outer(x, delta_h) #(x hs 2 inputs and detla_h has 2 hidden errors)
+        db1 += eta * delta_h
+    # update weights
+    W1 += dW1
+    b1 += db1
+    W2 += dW2
+    b2 += db2
+
+    #computes average error over the 4 points and we store it in loss history for the learnign curve 
+    J = total_error / len(X)
+    loss_history.append(J)
+
+    #stops trying to learn if its below a threshold  whichi we set to 0.001
+    if J < theta:
+        print("converged in", epoch)
+
+        break
+
+#learnign curve 
+plt.figure(figsize=(8, 5))
+plt.plot(loss_history)
+plt.xlabel("Epoch")
+plt.ylabel("Average Error")
+plt.title("Learning Curve")
+plt.grid(True)
+plt.show()
+
+#descision surgace 
+x1_vals = np.linspace(-1.5, 1.5, 200)
+x2_vals = np.linspace(-1.5, 1.5, 200)
+xx1, xx2 = np.meshgrid(x1_vals, x2_vals)
+
+zz = np.zeros_like(xx1)
+
+for r in range(xx1.shape[0]):
+    for c in range(xx1.shape[1]):
+        point = np.array([xx1[r, c], xx2[r, c]])
+        _, _, _, z_o = forward_one_sample(point, W1, b1, W2, b2)
+        zz[r, c] = z_o
+
+plt.figure(figsize=(7, 6))
+plt.contourf(xx1, xx2, zz, levels=50, alpha=0.8)
+plt.contour(xx1, xx2, zz, levels=[0], linewidths=2)
+for i in range(len(X)):
+    if T[i] == 1:
+        plt.scatter(X[i, 0], X[i, 1], marker='o', s=100)
+    else:
+        plt.scatter(X[i, 0], X[i, 1], marker='x', s=100)
+
+plt.xlabel("x1")
+plt.ylabel("x2")
+plt.title("Decision Surface")
+plt.grid(True)
+plt.show()
+
+#plot for hidden space 
+hidden_points = []
+
+for i in range(len(X)):
+    _, y_h, _, _ = forward_one_sample(X[i], W1, b1, W2, b2)
+    hidden_points.append(y_h)
+
+hidden_points = np.array(hidden_points)
+
+plt.figure(figsize=(7, 6))
+
+for i in range(len(hidden_points)):
+    if T[i] == 1:
+        plt.scatter(hidden_points[i, 0], hidden_points[i, 1], marker='o', s=100, label='Class +1' if i == 1 else "")
+    else:
+        plt.scatter(hidden_points[i, 0], hidden_points[i, 1], marker='x', s=100, label='Class -1' if i == 0 else "")
+
+    plt.text(hidden_points[i, 0] + 0.02, hidden_points[i, 1] + 0.02, f"P{i+1}")
+
+plt.xlabel("y1")
+plt.ylabel("y2")
+plt.title("XOR Points in Hidden Space")
+plt.grid(True)
+plt.legend()
+plt.show()
